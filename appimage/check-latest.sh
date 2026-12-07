@@ -7,14 +7,21 @@ source "$script_dir/fetch-upstream.sh"
 
 apt_base_url="${APT_BASE_URL:-https://cdn-universe-slicer.anycubic.com/prod}"
 
-# An expired or otherwise invalid upstream certificate is Anycubic's problem and
-# can last for days. Report it as a warning and skip this run without failing,
-# so the daily schedule does not send a failure notice every day.
-UPSTREAM_TLS_ANNOTATION=warning
+# An expired or otherwise invalid upstream certificate, and an HTTP 403 from the
+# upstream CDN, are Anycubic's problem and can last for days. Report them as a
+# warning and skip this run without failing, so the daily schedule does not send
+# a failure notice every day.
+UPSTREAM_ANNOTATION=warning
+packages_url="$apt_base_url/dists/noble/main/binary-amd64/Packages"
 fetch_status=0
-packages=$(fetch_upstream "$apt_base_url/dists/noble/main/binary-amd64/Packages") || fetch_status=$?
+packages=$(fetch_upstream "$packages_url") || fetch_status=$?
 if (( fetch_status == 60 )); then
     echo "Skipping version check until the upstream certificate is fixed." >&2
+    exit 0
+fi
+if (( fetch_status == 22 )) && [[ "$(http_status "$packages_url")" == 403 ]]; then
+    report_refusal "$packages_url"
+    echo "Skipping version check until the upstream CDN accepts requests again." >&2
     exit 0
 fi
 (( fetch_status == 0 )) || exit "$fetch_status"
