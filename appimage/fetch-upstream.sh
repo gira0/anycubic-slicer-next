@@ -1,7 +1,7 @@
 # Helpers for Anycubic's APT repository, sourced by check-latest.sh and
 # build-latest.sh. TLS verification stays on. When the server certificate fails
-# verification, report what the server presented so the failure is clearly an
-# upstream problem rather than a broken build. Set UPSTREAM_TLS_ANNOTATION to
+# verification, or the server refuses a request with HTTP 403, report it as an
+# upstream problem rather than a broken build. Set UPSTREAM_ANNOTATION to
 # "warning" to report it as a warning instead of an error.
 
 fetch_upstream() {
@@ -14,6 +14,12 @@ fetch_upstream() {
     return "$status"
 }
 
+# Print the HTTP status code for a URL. Used after curl -f exits 22, which does
+# not say which HTTP error it was. Prints nothing if the request fails outright.
+http_status() {
+    curl -s -o /dev/null -w '%{http_code}' "$1" 2>/dev/null || true
+}
+
 report_certificate_problem() {
     local url="$1"
     local host="${url#*://}"
@@ -23,14 +29,30 @@ report_certificate_problem() {
     details=$(openssl s_client -connect "$host:443" -servername "$host" </dev/null 2>/dev/null \
         | openssl x509 -noout -subject -issuer -enddate 2>/dev/null) || true
 
-    local level="${UPSTREAM_TLS_ANNOTATION:-error}"
     local message="$host presented a certificate that failed verification (curl exit 60). This is a problem on Anycubic's server, not in this repository; builds resume once they fix it."
     if [[ -n "$details" ]]; then
         message="$message Certificate: $(tr '\n' ';' <<< "$details")"
     fi
+    report_upstream_problem "Upstream certificate problem" "$message"
+}
+
+# The server refused the request with HTTP 403. The Anycubic CDN has returned
+# this on every path since early December 2026.
+report_refusal() {
+    local url="$1"
+    local host="${url#*://}"
+    host="${host%%/*}"
+
+    report_upstream_problem "Upstream refused the request" "$host refused the request with HTTP 403 (curl exit 22). This is a problem on Anycubic's server, not in this repository; builds resume once they fix it."
+}
+
+report_upstream_problem() {
+    local title="$1"
+    local message="$2"
+    local level="${UPSTREAM_ANNOTATION:-error}"
 
     if [[ -n "${GITHUB_ACTIONS:-}" ]]; then
-        printf '::%s title=Upstream certificate problem::%s\n' "$level" "$message" >&2
+        printf '::%s title=%s::%s\n' "$level" "$title" "$message" >&2
     else
         printf '%s\n' "$message" >&2
     fi
