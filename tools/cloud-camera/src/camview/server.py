@@ -59,7 +59,7 @@ def log(msg: str) -> None:
     failing print must not break the request that wanted to report something.
     """
     try:
-        print(f"camview: {msg}", flush=True)
+        print(f"camview: {time.strftime('%H:%M:%S')} {msg}", flush=True)
     except (OSError, ValueError):
         pass
 
@@ -159,6 +159,8 @@ class State:
         self.frame_ready = threading.Condition(self.lock)
         self.frame: bytes | None = None
         self.frame_no = 0
+        # Outlives the stored credentials, which expire while the stream goes on.
+        self.streaming = False
         self.frame_at = 0.0
         self.error = False
         self.watchers = 0
@@ -179,6 +181,7 @@ class State:
         with self.lock:
             self.seq += 1
             self.session = session
+            self.streaming = True
             self.frame, self.frame_at, self.error = None, 0.0, False
             self.watched_at = time.monotonic()
             if self._expiry:
@@ -223,7 +226,7 @@ class State:
         with self.lock:
             self.last_poll = time.monotonic()
             # Nobody shows the relayed picture any more: leave the channel.
-            if (self.inpage and self.session and not self.watchers
+            if (self.streaming and self.inpage and not self.watchers
                     and self.last_poll - self.watched_at > WATCH_GRACE):
                 self._drop_session()
             return {"seq": self.seq, "session": self.session if self.seq != since else None,
@@ -232,6 +235,7 @@ class State:
     def _drop_session(self) -> None:  # call with the lock held
         self.seq += 1
         self.session = None
+        self.streaming = False
         self.frame = None
         self.frame_at = 0.0
         self.frame_ready.notify_all()
@@ -242,7 +246,7 @@ class State:
 
     def put_frame(self, frame: bytes) -> None:
         with self.lock:
-            if self.session is None:
+            if not self.streaming:
                 return
             self.frame, self.frame_at = frame, time.monotonic()
             self.frame_no += 1
@@ -254,7 +258,7 @@ class State:
             if self.frame_no == seen and not self.closed:
                 self.frame_ready.wait(1)
             frame = self.frame if self.frame_no != seen else None
-            return self.frame_no, frame, self.closed or self.session is None and self.seq > 0
+            return self.frame_no, frame, self.closed or not self.streaming and self.seq > 0
 
     def watch(self, delta: int) -> None:
         with self.lock:
@@ -423,12 +427,19 @@ def make_handler(state: State):
             if not self._host_ok():
                 return self._send(403)
             path = urlparse(self.path).path
-            if path not in ("/session", "/stop", "/frame", "/error"):
+            if path not in ("/session", "/stop", "/frame", "/error", "/log"):
                 return self._send(404)
             if not self._token_ok(self.headers.get("X-Camview-Token")):
                 return self._send(403)
             if path == "/stop":
                 state.stop()
+                return self._send(204)
+            if path == "/log":  # what the windowless relay would show in its window
+                length = self.headers.get("Content-Length", "")
+                if not length.isdigit() or not 0 < int(length) <= MAX_BODY:
+                    return self._send(400)
+                text = self.rfile.read(int(length)).decode("utf-8", "replace")
+                log("relay: " + " ".join(text.split())[:300])
                 return self._send(204)
             if path == "/error":
                 with state.lock:
