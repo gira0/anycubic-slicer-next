@@ -63,6 +63,11 @@ HANDOFF = """async startShengwangStream(printer) {
         body: JSON.stringify({printer: {id: printer.id, name: printer.name || printer.printer_name || ''}, shengwang: sw})
       });
       if (!r.ok) throw new Error('camview helper rejected the session: ' + r.status);
+      if (r.status === 200) {  // the picture is shown in this page
+        this.tipsNum = 1;
+        __cv.show(this);
+        return;
+      }
       this.isConnecting = false;
       this.isPlaying = false;
       this.tipsNum = 1;
@@ -93,11 +98,14 @@ def patch_webui(root: Path, helper_url: str, token: str) -> None:
         HANDOFF % {"mod": m.group(1)},
         "startShengwangStream",
     )
+    js = _replace_once(js, "stopAllStreams(options = {}) {", "stopAllStreams(options = {}) {\n      window.__CAMVIEW.hide();", "stopAllStreams")
     video.write_text(js, encoding="utf-8")
 
     # 4. Tell the page where the helper is (and mark the override visibly).
     index = root / "index.html"
     html = index.read_text(encoding="utf-8")
     cfg = f'<script>window.__CAMVIEW={{url:"{helper_url}",token:"{token}"}};</script>'
+    inpage = Path(__file__).with_name("inpage.js").read_text(encoding="utf-8")
+    cfg += f"<script>{inpage}</script>"
     html = _replace_once(html, "<head>", "<head>" + cfg, "index.html <head>")
     index.write_text(html, encoding="utf-8")

@@ -26,8 +26,28 @@
 </div>
 <script>
 const token = '__CAMVIEW_TOKEN__';  // filled in by the helper
+const RELAY = '__CAMVIEW_RELAY__' === 'yes';  // windowless: send frames to the slicer page
 const $ = (id) => document.getElementById(id);
 const setStatus = (t) => { $('status').textContent = t; $('status').title = t; document.title = 'Anycubic camera - ' + t; };
+const post = (path, body) => fetch(path, { method: 'POST', headers: { 'X-Camview-Token': token }, body });
+const fail = () => { if (RELAY) post('/error').catch(() => {}); };
+async function relayFrames() {
+  const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d');
+  let last = -1;
+  for (;;) {
+    const started = performance.now();
+    const v = document.querySelector('#video video');
+    if (v && v.videoWidth && v.currentTime !== last) {  // only new frames
+      last = v.currentTime;
+      const scale = Math.min(1, 1280 / v.videoWidth);
+      canvas.width = Math.round(v.videoWidth * scale); canvas.height = Math.round(v.videoHeight * scale);
+      ctx.drawImage(v, 0, 0, canvas.width, canvas.height);
+      const blob = await new Promise((done) => canvas.toBlob(done, 'image/jpeg', 0.85));
+      if (blob) await post('/frame', blob).catch(() => {});
+    }
+    await new Promise((done) => setTimeout(done, Math.max(5, 50 - (performance.now() - started))));
+  }
+}
 let seq = 0, client = null, audioTrack = null, publishTimer = null, videoTrack = null;
 // Display mode: 'fill' crops the video to cover the window, 'fit' shows the whole frame with black bars.
 let fitMode = 'fill';
@@ -77,7 +97,7 @@ async function join(session) {
   }
   await c.join(sw.appid, sw.channel, sw.rtc_token || null, sw.client_uid || null);
   setStatus('Joined, waiting for the printer camera…');
-  publishTimer = setTimeout(() => setStatus('Joined, but the printer is not publishing video (is the camera on?)' + GECKO_HINT), 20000);
+  publishTimer = setTimeout(() => { setStatus('Joined, but the printer is not publishing video (is the camera on?)' + GECKO_HINT); fail(); }, 20000);
 }
 
 // A failed poll does not mean the slicer was closed: a suspend/resume or a network
@@ -106,7 +126,8 @@ async function poll() {
     }
     if (j.seq !== seq) {
       seq = j.seq;
-      if (j.session) await join(j.session).catch((e) => setStatus('Error: ' + (e.code || '') + ' ' + (e.message || e)));
+      if (j.session) await join(j.session).catch((e) => { setStatus('Error: ' + (e.code || '') + ' ' + (e.message || e)); fail(); });
+      else if (RELAY) await leave();  // stopped in the slicer
     }
   } catch (e) {
     failures++;
@@ -139,8 +160,8 @@ document.addEventListener('fullscreenchange', () => { $('fs').textContent = docu
 window.addEventListener('beforeunload', () => { if (client) client.leave(); });
 const s = document.createElement('script');
 s.src = '/agora.js?t=' + encodeURIComponent(token);
-s.onload = poll;
-s.onerror = () => setStatus('Could not load the Agora SDK. Its first use needs internet access to download it; close this window and press play again.');
+s.onload = () => { poll(); if (RELAY) relayFrames(); };
+s.onerror = () => fail() || setStatus('Could not load the Agora SDK. Its first use needs internet access to download it; close this window and press play again.');
 document.head.appendChild(s);
 </script>
 </body>

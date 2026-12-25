@@ -39,6 +39,12 @@ workarounds unless a tested replacement is available.
   before. Keep that property in any change to `AppRun` or `sidecar.py`, and keep
   the helper start above the `LD_LIBRARY_PATH` export so `python3` and the
   browser never load bundled libraries.
+- With a Chromium-family browser the picture is shown inside the Workbench page:
+  a windowless browser sends JPEG frames to the helper, and `inpage.js` (injected
+  by `patch.py`) shows them. `CAMVIEW_INPAGE=0` or Firefox gives the viewer window.
+  Flatpak Chromium leaves a sandboxed zygote behind when its command is
+  terminated, so `server.py` also kills processes by the relay profile name; keep
+  that when changing how the relay is stopped.
 - The helper downloads nothing at start. The Agora Web SDK is fetched when a
   viewer first asks for it.
 - The build runs `camview prepare` against the new `libWorkbench.so`. A patch
