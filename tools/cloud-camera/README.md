@@ -10,10 +10,12 @@ modifying any vendor binary:
    session returned by `sendOrder` to a local helper.
 2. It starts the slicer with `ACNEXT_WORKBENCH_ENV_VAR` pointing at the patched copy
    (the slicer provides login and signed API requests).
-3. The helper opens a viewer in a browser (Chromium family preferred, as a small
-   app-style window; Firefox as a fallback, as an ordinary browser window), which
-   joins the Agora channel with the Agora Web SDK (same version and settings as the
-   slicer).
+3. The helper starts a browser, which joins the Agora channel with the Agora Web
+   SDK (same version and settings as the slicer). With a Chromium-family browser it
+   runs without a window and sends the frames as JPEG to the helper, and the
+   slicer's own camera box shows them. With Firefox, or with `CAMVIEW_INPAGE=0`, a
+   viewer window opens instead (Chromium: a small app-style window; Firefox: an
+   ordinary browser window).
 
 ## Usage
 
@@ -22,8 +24,8 @@ cd tools/cloud-camera
 uv run camview run --appimage ~/AppImages/anycubicslicer.appimage
 ```
 
-Open the Workbench, select a **cloud** printer and press play **once**. A viewer window
-opens. (Pressing play repeatedly makes overlapping joins fail with `UID_CONFLICT`.)
+Open the Workbench, select a **cloud** printer and press play **once**. The picture
+appears in the camera box after a few seconds; click it to stop. (Pressing play repeatedly makes overlapping joins fail with `UID_CONFLICT`.)
 
 Requirements: `uv`, a browser (tried in this order: the Flatpak `org.chromium.Chromium`,
 `chromium`, `google-chrome`, `brave-browser`, the Flatpak `org.mozilla.firefox`,
@@ -58,7 +60,7 @@ and the slicer loads the patched web UI. Nothing has to be typed.
 
 - The helper listens on `127.0.0.1` only; every request needs a random per-run token,
   and the `Host` header is checked.
-- The viewer window is opened with a one-time ticket, not the token, because other
+- The browser is opened with a one-time ticket, not the token, because other
   local users can read a browser's command line. Reloading the viewer window
   therefore shows 403; close it and press play again.
 - The session contains temporary Agora credentials. They are held in memory for two
@@ -68,8 +70,11 @@ and the slicer loads the patched web UI. Nothing has to be typed.
 ## Limitations
 
 - Only printers that return a Shengwang/Agora session (not AWS-only) are supported.
-- The slicer UI keeps showing "connecting" after the hand-off; the video is in the
-  viewer window.
+- In the slicer page there is no fit or fullscreen switch, and the
+  frames are re-encoded (at most 1280 pixels wide, about 20 per second). Use
+  `CAMVIEW_INPAGE=0` for the viewer window, which has these.
+- With the viewer window, the slicer UI keeps showing "connecting" after the
+  hand-off.
 - It depends on undocumented behaviour and breaks if Anycubic changes the web UI;
   patch failures abort with a clear message instead of running a half-patched UI.
 - Agora encryption in the browser is untested on Firefox. The stream is H.264, which
