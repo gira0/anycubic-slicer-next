@@ -45,6 +45,12 @@ workarounds unless a tested replacement is available.
   Flatpak Chromium leaves a sandboxed zygote behind when its command is
   terminated, so `server.py` also kills processes by the relay profile name; keep
   that when changing how the relay is stopped.
+- The slicer's environment reaches programs it starts (e.g. a file manager) and
+  from there new slicer instances. `AppRun` therefore marks the
+  `ACNEXT_WORKBENCH_ENV_VAR` it passes to the slicer with an equal
+  `CAMVIEW_WORKBENCH_URL`, and drops an inherited value that still matches the
+  marker, because that page goes away with the instance it belonged to. Other
+  values are kept as overrides. Keep this when editing `AppRun`.
 - The helper downloads nothing at start. The Agora Web SDK is fetched when a
   viewer first asks for it.
 - The build runs `camview prepare` against the new `libWorkbench.so`. A patch
