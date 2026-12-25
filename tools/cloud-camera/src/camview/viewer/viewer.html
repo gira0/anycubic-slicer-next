@@ -130,7 +130,12 @@ $('fit').onclick = () => {
   try { localStorage.setItem('camview.fit', fitMode); } catch (e) {}
   playVideo();
 };
-$('fs').onclick = () => document.documentElement.requestFullscreen && document.documentElement.requestFullscreen();
+$('fs').onclick = () => {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen();
+};
+// Also follows Esc, which leaves fullscreen without the button.
+document.addEventListener('fullscreenchange', () => { $('fs').textContent = document.fullscreenElement ? 'Exit fullscreen' : 'Fullscreen'; });
 window.addEventListener('beforeunload', () => { if (client) client.leave(); });
 const s = document.createElement('script');
 s.src = '/agora.js?t=' + encodeURIComponent(token);
