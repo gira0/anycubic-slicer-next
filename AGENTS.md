@@ -45,6 +45,9 @@ workarounds unless a tested replacement is available.
   Flatpak Chromium leaves a sandboxed zygote behind when its command is
   terminated, so `server.py` also kills processes by the relay profile name; keep
   that when changing how the relay is stopped.
+- The helper drops the stored credentials after `SESSION_TTL`, while the relayed
+  stream goes on, so never use `session` to decide whether a stream is running
+  (`streaming` does that). `inpage.js` requests a new session when frames stop.
 - The slicer's environment reaches programs it starts (e.g. a file manager) and
   from there new slicer instances. `AppRun` therefore marks the
   `ACNEXT_WORKBENCH_ENV_VAR` it passes to the slicer with an equal

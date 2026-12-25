@@ -25,7 +25,8 @@ uv run camview run --appimage ~/AppImages/anycubicslicer.appimage
 ```
 
 Open the Workbench, select a **cloud** printer and press play **once**. The picture
-appears in the camera box after a few seconds; click it to stop. (Pressing play repeatedly makes overlapping joins fail with `UID_CONFLICT`.)
+appears in the camera box after a few seconds; click it to stop. If the frames stop,
+the page reconnects by itself. (Pressing play repeatedly makes overlapping joins fail with `UID_CONFLICT`.)
 
 Requirements: `uv`, a browser (tried in this order: the Flatpak `org.chromium.Chromium`,
 `chromium`, `google-chrome`, `brave-browser`, the Flatpak `org.mozilla.firefox`,
